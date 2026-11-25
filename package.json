@@ -1,0 +1,68 @@
+{
+  "name": "inventory-molina-store-api",
+  "version": "0.1.0",
+  "description": "API de inventario de la tienda Molina. NestJS 12 + TypeORM/PostgreSQL sobre Bun, con arquitectura limpia por capas y contratos declarados en zod.",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "bun@1.4.2",
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "scripts": {
+    "format": "prettier --write \"{src,test,scripts}/**/*.{ts,mjs}\" \"*.{mjs,json}\"",
+    "format:check": "prettier --check \"{src,test,scripts}/**/*.{ts,mjs}\" \"*.{mjs,json}\"",
+    "start": "bun src/main.ts",
+    "start:dev": "bun --watch src/main.ts",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
+    "test": "bun test --no-env-file src",
+    "test:watch": "bun test --no-env-file --watch src",
+    "test:cov": "bun test --no-env-file --coverage src",
+    "test:e2e": "bun test --no-env-file ./test/app.e2e-spec.ts",
+    "test:e2e:docker": "bun scripts/e2e-docker.mjs",
+    "harness:verify": "bun scripts/harness/verify.mjs",
+    "harness:estructura": "bun scripts/harness/verify.mjs --estructura",
+    "db:migrar": "bun scripts/db/migrar.mjs"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.0.0",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/swagger": "^12.0.1",
+    "@nestjs/typeorm": "^12.0.1",
+    "express": "^5.2.1",
+    "helmet": "^8.3.0",
+    "pg": "^8.23.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^1.1.1",
+    "winston": "^3.19.0",
+    "winston-daily-rotate-file": "^5.0.0",
+    "zod": "^4.6.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@nestjs/testing": "^12.0.1",
+    "@types/bun": "^1.4.2",
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.15.5",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^10.10.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-jest": "^29.16.6",
+    "eslint-plugin-prettier": "^5.5.6",
+    "globals": "^17.12.0",
+    "prettier": "^3.9.6",
+    "supertest": "^7.2.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.70.0"
+  },
+  "overrides": {
+    "multer": "^2.4.0"
+  },
+  "scarfSettings": {
+    "enabled": false
+  }
+}

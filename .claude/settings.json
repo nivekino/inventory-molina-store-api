@@ -1,0 +1,50 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun scripts/harness/check-changed.mjs"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun scripts/harness/verify.mjs"
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "PowerShell(bun run test)",
+      "PowerShell(bun run test:*)",
+      "PowerShell(bun run typecheck)",
+      "PowerShell(bun run lint)",
+      "PowerShell(bun run lint:check)",
+      "PowerShell(bun run format)",
+      "PowerShell(bun run format:check)",
+      "PowerShell(bun run harness:verify)",
+      "PowerShell(bun run harness:estructura)",
+      "PowerShell(bun run db:migrar --estado)",
+      "PowerShell(bun scripts/harness/verify.mjs)",
+      "PowerShell(bun scripts/harness/verify.mjs --estructura)",
+      "PowerShell(bun scripts/harness/check-changed.mjs)",
+      "PowerShell(bun audit:*)",
+      "PowerShell(bun x --bun eslint:*)",
+      "PowerShell(bun x --bun tsc:*)",
+      "PowerShell(bun x --bun prettier:*)",
+      "PowerShell(git status)",
+      "PowerShell(git status --short)",
+      "PowerShell(git diff:*)",
+      "PowerShell(git log:*)"
+    ]
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "project": "inventory-molina-store-api",
+  "description": "API de inventario de la tienda Molina. NestJS 12 + TypeORM 1.x/PostgreSQL sobre Bun, arquitectura limpia por capas verificada por el gate, contratos declarados en zod y esquema por migraciones versionadas. Harness heredado de arancode-api el 2026-10-06. Las verificaciones y sus mediciones estan en docs/verifications.md.",
+  "rules": {
+    "una_feature_a_la_vez": "Solo una feature puede estar en un estado activo (red, green, in_review).",
+    "estados_validos": ["pending", "red", "green", "in_review", "done", "blocked"],
+    "estados_activos": ["red", "green", "in_review"],
+    "ciclo": "pending -> [planner si needs_design] -> (implementer fase RED) -> red -> PUERTA HUMANA -> (implementer fase GREEN) -> green -> [reviewer] -> in_review -> done",
+    "tdd_obligatorio": "Toda feature nace con tdd: true (lo exige el CHECK 3e). La prueba se escribe ANTES del codigo y se demuestra en rojo. La evidencia RED (salida de bun test fallando) se pega en progress/impl_<name>.md y debe mencionar cada archivo de la bateria. Un test escrito despues de que el codigo ya pasa no demuestra nada.",
+    "red_modo": "Como se demostro el rojo. 'nuevo' (por omision): la bateria FALLA en disco y el gate tolera fallos de typecheck, lint y pruebas SOLO en los archivos del tdd_contract. 'caracterizacion': el comportamiento ya existia, la bateria pasa en disco y el rojo se demostro rompiendo el codigo a proposito (mutacion) antes de restaurarlo; la Evidencia RED describe esa mutacion.",
+    "puerta_humana": "El usuario aprueba la bateria de tests en rojo antes de que se implemente una sola linea. Es el unico punto donde el ciclo se detiene solo.",
+    "trazabilidad": "Cada criterio de 'acceptance' tiene su entrada en 'tdd_contract' con el nombre exacto del it() que lo prueba y el archivo donde vive. El gate valida que ese texto exista realmente, desde el estado red.",
+    "arquitectura": "Arquitectura limpia por features y capas (domain, application, infrastructure, presentation) con la regla de dependencia hacia adentro. La tabla de capas vive en .claude/agents/planner.md; la hacen cumplir el lint (CHECK 5c), su autoprueba (CHECK 5d) y la estructura (CHECK 4b).",
+    "definicion_de_hecho": "Ver CHECKPOINTS.MD. Una feature pasa a 'done' solo con el gate de dos niveles cumplido (Nivel A en verde: estructura + capas + typecheck + lint + build + pruebas + cobertura; Nivel B declarado) y veredicto APROBADO del reviewer.",
+    "tdd_exentas_legacy": [
+      {
+        "id": 1,
+        "motivo": "La base del producto se armo en una sola pasada el 2026-10-06 al heredar el harness de arancode-api: la infraestructura transversal y sus pruebas venian juntas de alla, y las adaptaciones (DomainError en el filtro, health por capas, configureApp compartido, aplicador de migraciones) se escribieron en la misma pasada que sus pruebas, no en ciclo RED->GREEN. Su tdd_contract se levanto leyendo los specs reales, asi que la TRAZABILIDAD es verificable (el CHECK 3c la comprueba en disco); lo que no existe es la evidencia RED, y no puede producirse retroactivamente. Fabricarla seria peor que declararla ausente. Toda feature posterior nace con tdd: true."
+      }
+    ],
+    "baseline_advertencias": 0,
+    "cobertura_minima": {
+      "lineas": 96,
+      "funciones": 96
+    },
+    "cobertura_nota": "Piso de cobertura de bun test (porcentajes). Bun mide DOS metricas, lineas y funciones; ramas y sentencias dejaron de medirse al migrar de Jest a Bun el 2026-10-06, y su hueco lo cubren el CHECK 6c (ningun archivo de produccion sin prueba) y la regla de una prueba por rama de negocio (CHECKPOINTS.MD). Es un trinquete: solo sube. La medicion y lo que queda sin cubrir viven en docs/verifications.md seccion 4. En fase RED (modo nuevo) no se evalua.",
+    "baseline_fuente_de_verdad": "docs/verifications.md seccion 4. NO lo cites de memoria: un baseline obsoleto detiene al leader y hace que el reviewer rechace con el repo en estado correcto."
+  },
+  "features": [
+    {
+      "id": 1,
+      "name": "base_del_producto",
+      "title": "Base del producto: esqueleto ejecutable con arquitectura limpia, infraestructura transversal y migraciones",
+      "description": "Establece el esqueleto sobre el que se construye el inventario: la infraestructura transversal heredada de arancode-api (envoltorio estandar, filtro de errores, pipe y conversor de zod, logger de Winston, validacion del entorno), el endpoint de salud como precedente de la casa de la arquitectura por capas, la traduccion de DomainError a HTTP, la cadena HTTP compartida entre main.ts y la suite e2e, y el aplicador de migraciones versionadas. Sin dominio de negocio todavia: el backlog de la tienda se define con el usuario.",
+      "acceptance": [
+        "GET /api/ informa si PostgreSQL responde como dato (up/down), sin lanzar y sin exponer el motivo del fallo, con el nombre de servicio que reconocen el healthcheck y el smoke de CI.",
+        "Toda respuesta sale en el envoltorio estandar { statusCode, message, resource, isError }, y ningun error filtra al cliente el detalle interno de PostgreSQL ni de una excepcion no controlada.",
+        "Los errores de negocio (DomainError) se traducen a HTTP por su categoria (404/409/422) sin que domain ni application dependan del framework.",
+        "El entorno se valida completo al arrancar, y el mensaje de error nombra cada variable que fallo sin incluir su valor.",
+        "El logger nunca serializa objetos arbitrarios a disco, y cada linea solo lleva por omision el servicio y el host.",
+        "La arquitectura limpia se hace cumplir en el gate: cada capa solo importa hacia adentro (con una autoprueba de la regla) y todo archivo de una feature vive en una capa.",
+        "El esquema se construye solo con migraciones versionadas aplicadas por db:migrar, y la aplicacion completa arranca contra PostgreSQL real con la misma cadena HTTP que se despliega."
+      ],
+      "needs_design": false,
+      "needs_design_motivo": "El alcance lo fijo el usuario el 2026-10-06: copiar el harness y el stack de arancode-api, con arquitectura limpia, SOLID y buenas practicas. No hay contrato de negocio que inferir: la base no tiene dominio.",
+      "tdd": false,
+      "status": "done",
+      "red_modo": "nuevo",
+      "tdd_contract": [
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "reporta la base como down cuando el puerto dice que no responde, sin lanzar",
+          "archivo": "src/health/application/check-health.use-case.spec.ts",
+          "nota": "El estado viaja como dato: el contenedor no se reinicia en bucle mientras la base arranca."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "responde false cuando la consulta falla, sin lanzar ni propagar el motivo",
+          "archivo": "src/health/infrastructure/typeorm-database-probe.spec.ts",
+          "nota": "El error del driver cita la cadena de conexion; la respuesta de salud es publica."
+        },
+        {
+          "criterio": 1,
+          "nivel": "A",
+          "test": "publica el estado de la base con el nombre del servicio que espera el smoke de CI",
+          "archivo": "src/health/presentation/health.controller.spec.ts",
+          "nota": "Afirma el literal y no la constante SERVICE_NAME: una prueba contra la constante pasaria aunque alguien la cambiara."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "envuelve la respuesta como { statusCode, message: \"OK\", resource, isError: false }",
+          "archivo": "src/common/interceptors/response.interceptor.spec.ts"
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no envia al cliente ni al log el valor que cita el detalle de la restriccion",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "El detail de PostgreSQL cita el valor que choco; en otra tabla puede ser el dato de una persona."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no devuelve al cliente el message de un Error no controlado",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts"
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "traduce un JSON malformado a un 400 con mensaje de negocio, sin citar el cuerpo",
+          "archivo": "src/common/http/body-parser-errors.spec.ts",
+          "nota": "Hallazgo del Nivel B del 2026-10-06: el mensaje de V8 cita los primeros caracteres del cuerpo, y NestJS lo devolvia tal cual."
+        },
+        {
+          "criterio": 2,
+          "nivel": "A",
+          "test": "no registra la cadena de consulta, que puede traer datos de una persona",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "El log se queda en disco; ?buscar=... o ?telefono=... son datos de una persona."
+        },
+        {
+          "criterio": 2,
+          "nivel": "B",
+          "test": "B2 - una ruta inexistente responde 404 con el formato estandar de error",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "Hallazgo del Nivel B del 2026-10-06: con setGlobalPrefix('api') el 404 lo respondia Express en HTML. Solo se ve con la cadena real."
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "traduce un DomainError not_found a un 404 con su mensaje de negocio",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts"
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "traduce un DomainError conflict a un 409",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts"
+        },
+        {
+          "criterio": 3,
+          "nivel": "A",
+          "test": "traduce un DomainError business_rule a un 422",
+          "archivo": "src/common/filters/http-exception.filter.spec.ts",
+          "nota": "La otra mitad del contrato la fija el lint: application no puede importar excepciones HTTP (CHECK 5d, caso NotFoundException)."
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "nombra TODAS las variables que fallaron, no solo la primera",
+          "archivo": "src/config/env.validation.spec.ts"
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "nombra DB_PORT sin incluir su valor en el mensaje de error",
+          "archivo": "src/config/env.validation.spec.ts"
+        },
+        {
+          "criterio": 4,
+          "nivel": "A",
+          "test": "rechaza un origen de CORS sin esquema http o https",
+          "archivo": "src/config/env.validation.spec.ts",
+          "nota": "Prueba negativa heredada de arancode-api: z.url() a secas acepta localhost:5173."
+        },
+        {
+          "criterio": 5,
+          "nivel": "A",
+          "test": "no serializa un objeto arbitrario a JSON al registrarlo",
+          "archivo": "src/common/logger/winston-logger.service.spec.ts"
+        },
+        {
+          "criterio": 5,
+          "nivel": "A",
+          "test": "no agrega por omision mas metadatos que el servicio y el host",
+          "archivo": "src/common/logger/winston-logger.service.spec.ts"
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "CHECK 5d - Regla de dependencia entre capas (autoprueba)",
+          "archivo": "scripts/harness/verify.mjs",
+          "nota": "No es un it() de bun test: es una verificacion del propio gate, que corre en cada harness:verify. Toma la regla REAL que ESLint aplica a cada capa y confirma que los imports prohibidos fallan y los permitidos pasan."
+        },
+        {
+          "criterio": 6,
+          "nivel": "A",
+          "test": "CHECK 4b - Arquitectura por capas (src/<feature>/<capa>/)",
+          "archivo": "scripts/harness/verify.mjs",
+          "nota": "Cierra el hueco de la regla de dependencia: un archivo fuera de una carpeta de capa no lo alcanza ninguna restriccion del lint."
+        },
+        {
+          "criterio": 7,
+          "nivel": "B",
+          "test": "B1 - GET /api/ reporta la base como up dentro del envoltorio estandar",
+          "archivo": "test/app.e2e-spec.ts",
+          "nota": "Con B2-B5 de la misma suite: la app completa contra PostgreSQL real con configureApp, el formato de error, Swagger, schema_migrations y el JSON malformado. EJECUTADO el 2026-10-06 con pnpm run test:e2e:docker (Node + Jest) y de nuevo, tras migrar a Bun, con bun run test:e2e:docker (migraciones aplicadas desde cero): 6/6 en verde. Detalle en docs/verifications.md secciones 4 y 5."
+        }
+      ]
+    }
+  ]
+}

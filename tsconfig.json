@@ -1,0 +1,88 @@
+{
+  // Configuración de TypeScript. Tiene DOS lectores, y los dos importan:
+  //
+  //   1. `tsc --noEmit` (CHECK 5b del gate): el chequeo de tipos. Bun transpila
+  //      sin verificar tipos, así que esta es la ÚNICA puerta de tipos del repo.
+  //   2. Bun, EN TIEMPO DE EJECUCIÓN: lee `experimentalDecorators` y
+  //      `emitDecoratorMetadata` de aquí para transpilar los decoradores. Sin este
+  //      archivo junto al código, NestJS no recibe los metadatos de tipo y la
+  //      inyección de dependencias deja de resolver. Por eso el `Dockerfile` lo
+  //      copia a la imagen (acoplamiento documentado en .claude/agents/planner.md).
+  //
+  // Las pruebas e2e usan test/tsconfig.json, que extiende este.
+  //
+  // Compilador: TypeScript 6.0.x (fijado con `~`). Es el techo del TOOLCHAIN, no
+  // del lenguaje: TypeScript 7 ya existe, pero typescript-eslint declara
+  // `typescript <6.1.0`. Subir el compilador dejaría al linter sin parser.
+  // Condiciones para subir: docs/verifications.md §6.
+  "compilerOptions": {
+    // --- Objetivo y librerías ---
+    "target": "ES2024",
+    // Solo "ES2024", sin las entradas `ESNext.*`: bajo TypeScript 6,
+    // `ESNext.Iterator` se expande a `es2025.iterator` y typescript-eslint 8 no
+    // conoce ese valor — falla con "Invalid value for lib provided" en TODOS los
+    // archivos. El tope de `lib`/`target` aquí lo pone el linter, no el runtime.
+    "lib": ["ES2024"],
+    // Obligatorio declararlo desde TypeScript 6: ya NO incluye automáticamente
+    // todos los @types instalados. `bun` aporta los tipos del runtime, los de
+    // Node que Bun implementa y el módulo `bun:test` de los specs.
+    //
+    // ⚠️ Esta lista es EXCLUYENTE: un `@types/*` instalado que no esté aquí no se
+    // carga. Lección heredada de arancode-api: al agregar carga de archivos,
+    // `Express.Multer.File` lo aporta `@types/multer` con una declaración global,
+    // y sin la entrada `multer` aquí el typecheck falla con "Namespace
+    // 'global.Express' has no exported member 'Multer'" aunque esté instalado.
+    "types": ["bun"],
+
+    // --- Módulos ---
+    // `preserve` + `bundler` es la combinación que describe a Bun: respeta la
+    // sintaxis de import/export tal como se escribe y resuelve como el runtime
+    // (sin extensiones obligatorias, con el campo `exports` de cada paquete).
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    // Bun transpila ARCHIVO POR ARCHIVO: esta opción hace que el compilador
+    // rechace lo que no se puede transpilar así. Combinada con los metadatos de
+    // decoradores, exige `import type` para una interfaz usada en una firma
+    // decorada (TS1272; acoplamiento 2 de planner.md).
+    "isolatedModules": true,
+    "noEmit": true,
+
+    // --- Decoradores ---
+    // NestJS y TypeORM dependen de los decoradores legacy (Stage 2) y de los
+    // metadatos de tipo en runtime: de ahí sale la inyección de dependencias.
+    // NO migres a los decoradores estándar: `emitDecoratorMetadata` no aplica a
+    // ellos y la DI de NestJS deja de resolver tipos.
+    // Por lo mismo NO habilites `verbatimModuleSyntax` ni la regla
+    // `consistent-type-imports` del linter: convertirían los imports de clases
+    // inyectadas en `import type`, y un tipo borrado en la transpilación no puede
+    // emitirse como metadato. Tampoco `erasableSyntaxOnly`: prohíbe las parameter
+    // properties (`constructor(private readonly x: X)`) que son la base de la DI.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    // --- Rigor de tipos ---
+    "strict": true,
+    // Única excepción a `strict`, y es obligatoria aquí: las entidades de
+    // persistencia de TypeORM (en `infrastructure/`) declaran propiedades que se
+    // llenan FUERA del constructor (el ORM al hidratar). Con este check activo,
+    // `@Column() sku: string;` sería un error de compilación en cada una. Las
+    // entidades de DOMINIO no dependen de esto: se construyen completas en su
+    // constructor. No lo pongas en true.
+    "strictPropertyInitialization": false,
+    // Un índice fuera de rango o una llave ausente devuelven `T | undefined`, no
+    // `T`. Obliga a comprobar antes de usar (p. ej. `mock.calls[0]`), que es
+    // exactamente el tipo de error que un test con dobles deja pasar en silencio.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Verifica el código propio pero no los .d.ts de node_modules: sin esto, un
+    // tipo roto en una dependencia transitiva tumba el chequeo propio.
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "coverage", "test"]
+}

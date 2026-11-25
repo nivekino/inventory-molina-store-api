@@ -1,0 +1,16 @@
+{
+  // Configuración de TypeScript para las pruebas e2e.
+  //
+  // Existe para que `tsc` y typescript-eslint (que usa `projectService` y busca el
+  // tsconfig más cercano) encuentren estos archivos: la raíz solo incluye src/.
+  //
+  // Hereda TODO de la raíz: el rigor de tipos, la resolución de módulos y los
+  // decoradores. `bun test` transpila estos archivos en memoria, igual que el
+  // código de producción.
+  "extends": "../tsconfig.json",
+  "include": ["./**/*.ts"],
+  // Obligatorio sobreescribirlo: el `exclude` de la raíz incluye "test", y al
+  // heredarse por `extends` se re-basa a "../test" — es decir, esta carpeta se
+  // excluía a sí misma y `tsc` respondía TS18003 "No inputs were found".
+  "exclude": []
+}
