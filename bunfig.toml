@@ -1,0 +1,30 @@
+# Configuracion de Bun: gestor de paquetes, runtime y corredor de pruebas.
+# Cada decision de abajo tiene su motivo; ver docs/verifications.md seccion 6.
+
+[install]
+# Instalacion AISLADA (estilo pnpm): cada paquete solo ve sus dependencias
+# declaradas. Con la instalacion plana, un paquete usado en el codigo pero no
+# declarado en package.json resuelve por accidente y truena el dia que el arbol
+# cambia. Leccion medida en arancode-api con `express` (docs/verifications.md
+# seccion 5): el aislamiento la convierte en un error inmediato.
+linker = "isolated"
+
+# NINGUNA dependencia ejecuta scripts de instalacion. Hoy ninguna los necesita
+# (`bun pm untrusted` lo confirma), y `trustedDependencies: []` en package.json
+# NO basta: Bun conserva su lista de confianza POR OMISION, que incluye
+# `@scarf/scarf` (entra por swagger-ui-dist <- @nestjs/swagger) y su
+# `postinstall` manda telemetria a un tercero. Medido el 2026-10-06: con la
+# lista vacia el script CORRIO. Si algun dia un paquete necesita su script, se
+# decide aqui con motivo, no aceptando la lista de Bun.
+ignoreScripts = true
+
+[run]
+# `bun run <script>` ejecuta con Bun tambien los binarios que declaran
+# `#!/usr/bin/env node` (tsc, eslint, prettier). Sin esto, esos scripts
+# correrian en Node si esta instalado, y el repositorio dependeria en silencio
+# de un segundo runtime.
+bun = true
+
+[test]
+# La cobertura mide el codigo de produccion, no los propios specs.
+coverageSkipTestFiles = true

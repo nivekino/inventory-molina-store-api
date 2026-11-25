@@ -1,0 +1,62 @@
+# Entorno DESECHABLE para el Nivel B del harness (docs/verifications.md seccion 1).
+#
+#   docker compose up -d --wait db                        # solo PostgreSQL
+#   bun run db:migrar                                     # esquema sobre esa base
+#   bun run test:e2e:docker                               # up db + migrar + suite e2e + down -v, en un paso
+#   docker compose --profile app up -d --build --wait     # API + PostgreSQL (migra ANTES, ver abajo)
+#   docker compose --profile app down -v                  # apaga y borra TODO
+#
+# Reglas:
+# - Es una base de prueba que nace vacia y muere con `down -v` (tmpfs). ⚠️ NUNCA se apunta el
+#   Nivel B a una base con el inventario real de la tienda.
+# - Los valores por omision de abajo son SOLO para este contenedor local. No son secretos
+#   reales y no deben reutilizarse en ningun entorno con datos.
+# - El puerto del HOST es 5433 y no 5432: asi esta base convive con la de arancode-api en la
+#   misma maquina sin que una tape a la otra.
+# - El healthcheck de `db` es lo que hace fiable `--wait`: la API reintenta la conexion
+#   (retryAttempts 5 x 5 s), pero la suite e2e y el aplicador de migraciones no.
+# - El esquema NO se monta en /docker-entrypoint-initdb.d (como hacia arancode-api): lo aplica
+#   `bun run db:migrar`, que es el mismo camino que seguira produccion. Con el montaje, la
+#   base de prueba tendria las tablas pero no su registro en `schema_migrations`, y el primer
+#   `db:migrar` contra ella intentaria crearlas otra vez.
+
+name: inventory-molina-store-api
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS:-solo-local}
+      POSTGRES_DB: ${DB_NAME:-inventario}
+    ports:
+      - '${DB_PORT:-5433}:5432'
+    # Datos en memoria: base desechable por construccion.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-inventario}']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    # Solo con `--profile app`: `bun run test:e2e` no lo necesita (la suite levanta la app en
+    # proceso). Antes de levantarlo, aplica las migraciones desde el host:
+    #   docker compose up -d --wait db && bun run db:migrar
+    profiles: [app]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-solo-local}
+      DB_NAME: ${DB_NAME:-inventario}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - '${PORT:-3000}:3000'

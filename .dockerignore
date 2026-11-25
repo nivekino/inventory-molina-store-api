@@ -1,0 +1,19 @@
+node_modules
+dist
+coverage
+logs
+.git
+.github
+.claude
+progress
+docs
+sql
+test
+scripts
+.env
+.env.*
+*.log
+*.tsbuildinfo
+# Las pruebas y su soporte no se despliegan.
+src/**/*.spec.ts
+src/common/testing

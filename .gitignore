@@ -1,24 +1,45 @@
-# Nestjs specific
-/dist
+# Dependencias y compilados
 /node_modules
+/dist
 /build
-/tmp
+*.tsbuildinfo
 
-# Logs
-logs
+# Cobertura y reportes de pruebas
+/coverage
+
+# Logs (winston rota a disco: pueden contener detalle de diagnostico)
+/logs
 *.log
 npm-debug.log*
 pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-lerna-debug.log*
 
-# dotenv environment variable files
+# Entorno: NUNCA se sube un .env con credenciales reales
 .env
-.env.development
-.env.test
-.env.production
+.env.*
+!.env.example
 
-# temp directory
+# Archivos SQL (pueden traer datos reales)
+#
+# La regla es de NEGACION POR DEFECTO: todo .sql de /sql queda fuera, y solo se
+# permiten las MIGRACIONES con su nombre canonico `NNN-descripcion.sql`. Un
+# respaldo de produccion copiado aqui por descuido (`respaldo.sql`, `dump.sql`)
+# no se sube. Verificar con:
+#   git check-ignore -v sql/<archivo>.sql
+/sql/*.sql
+!/sql/[0-9][0-9][0-9]-*.sql
+
+# Datos reales o de carga inicial: nunca se suben.
+/sql/salida
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+*.swp
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# Temporales
+/tmp
 .temp
 .tmp

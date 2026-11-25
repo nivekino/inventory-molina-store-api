@@ -1,0 +1,151 @@
+# Gate del harness en CI, sobre la version de Bun acordada en package.json ("packageManager").
+#
+# Cuatro trabajos independientes:
+#   nivel-a      La misma verificacion que corre cada agente en local (bun run harness:verify).
+#                Es la puerta que nunca se salta.
+#   nivel-b-e2e  Aplica TODAS las migraciones sobre un PostgreSQL 17 efimero y vacio (prueba
+#                que el repositorio reconstruye el esquema desde cero) y corre la suite e2e.
+#   docker-smoke Construye la imagen (Dockerfile, runtime distroless) y levanta API + PostgreSQL
+#                con compose.yaml, igual que en local, y comprueba que la API responde sana,
+#                publica Swagger y devuelve errores con el formato estandar sin filtrar detalle.
+#   auditoria    bun audit sin vulnerabilidades.
+#
+# Ningun trabajo instala Node: el repositorio se ejecuta, se prueba y se despliega en Bun.
+#
+# El Nivel B sigue siendo DECLARADO en progress/impl_<name>.md (docs/verifications.md seccion 1):
+# CI automatiza los casos que se pueden ejercitar por HTTP, pero los que exigen inspeccionar el
+# sistema fuera de las respuestas (los logs en disco, el plan de una consulta) se ejecutan y se
+# declaran por una persona.
+#
+# Seguridad de datos: las credenciales de abajo son de una base vacia que vive solo lo que dura
+# el job. No son secretos reales y no deben reutilizarse en ningun entorno con datos.
+name: gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  nivel-a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # La version sale de "packageManager" en package.json: una sola fuente.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # bunfig.toml (ignoreScripts) aplica aqui igual que en local: ningun script de
+      # instalacion de terceros corre en CI.
+      - run: bun install --frozen-lockfile
+      - run: bun run harness:verify
+
+  nivel-b-e2e:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-solo-local
+          POSTGRES_DB: inventario
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d inventario"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      # La bandera que habilita la suite e2e: esta base nace vacia y muere con el job.
+      E2E_BASE_DESECHABLE: '1'
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASS: ci-solo-local
+      DB_NAME: inventario
+      CORS_ORIGINS: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # Las migraciones PRIMERO: la suite no crea tablas, y con `synchronize: false`
+      # la aplicacion tampoco.
+      - name: Aplicar todas las migraciones sobre la base vacia
+        run: bun run db:migrar
+      - run: bun run test:e2e
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    env:
+      # Los mismos valores por omision de compose.yaml, explicitos para el aplicador
+      # de migraciones que corre desde el runner.
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5433
+      DB_USER: postgres
+      DB_PASS: solo-local
+      DB_NAME: inventario
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: Levantar PostgreSQL y aplicar las migraciones
+        run: |
+          docker compose up -d --wait db
+          bun run db:migrar
+      - name: Construir y levantar la API (compose.yaml)
+        run: docker compose --profile app up -d --build --wait
+      - name: Smoke - GET /api/ responde sano dentro del envoltorio estandar
+        run: |
+          body="$(curl -fsS http://localhost:3000/api/)"
+          echo "$body"
+          echo "$body" | grep -q '"service":"inventory-molina-store-api"'
+          echo "$body" | grep -q '"database":"up"'
+          echo "$body" | grep -q '"isError":false'
+      - name: Smoke - Swagger publicado en /api/docs
+        run: curl -fsS -o /dev/null -w '%{http_code}\n' http://localhost:3000/api/docs | grep -qx 200
+      - name: Smoke - una ruta inexistente responde 404 con el formato estandar de error
+        run: |
+          body="$(curl -sS http://localhost:3000/api/ruta-que-no-existe)"
+          echo "$body"
+          echo "$body" | grep -q '"statusCode":404'
+          echo "$body" | grep -q '"isError":true'
+      - name: Smoke - la respuesta de error no filtra detalle interno
+        run: |
+          body="$(curl -sS http://localhost:3000/api/ruta-que-no-existe)"
+          if echo "$body" | grep -qi 'postgres\|password\|secret\|stack'; then
+            echo "La respuesta de error filtro detalle interno"; exit 1
+          fi
+      - name: Smoke - el contenedor no corre como root
+        run: |
+          uid="$(docker compose --profile app exec -T app /usr/local/bin/bun -e 'console.log(process.getuid())')"
+          echo "uid: $uid"
+          test "$uid" != "0"
+      - name: Logs de los contenedores (solo si algo fallo)
+        if: failure()
+        run: docker compose --profile app logs
+      - name: Apagar y borrar
+        if: always()
+        run: docker compose --profile app down -v
+
+  auditoria:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      # La linea base es 0 vulnerabilidades. Si esto se pone rojo, primero busca una version
+      # corregida; una excepcion (`bun audit --ignore=GHSA-...`) es un aviso concreto con su
+      # motivo en docs/verifications.md seccion 6.3, nunca un nivel relajado para todo el arbol.
+      - name: bun audit sin vulnerabilidades
+        run: bun audit --audit-level=low
